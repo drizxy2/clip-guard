@@ -16,7 +16,7 @@ import { createUI } from "./ui.js";
   const freeConfirmationsKey = "showFreeConfirmations";
   const measurementEnabledKey = "fpMeasurementEnabled";
   const measurementLogKey = "fpMeasurementLog";
-  const targetOrigin = location.origin === "null" ? "*" : location.origin;
+  const targetOrigin = window.origin === "null" ? "*" : window.origin;
   const isTopFrame = window === window.top;
 
   function send(type, data = {}) {

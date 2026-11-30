@@ -175,3 +175,72 @@ test("bridge stops storage, messaging, listeners, and error logs after invalidat
   assert.equal(errorLogs, 0);
   assert.equal(context.clipGuardContextHealth.isInvalidated(), true);
 });
+
+test("bridge uses a wildcard target for an opaque recipient origin", () => {
+  const postedMessages = [];
+  const api = {
+    runtime: { id: "extension-id" },
+    storage: {
+      local: { get: () => Promise.resolve({}) },
+      onChanged: { addListener() {} }
+    },
+    i18n: { getUILanguage: () => "en" }
+  };
+  const window = {
+    origin: "null",
+    frames: [],
+    addEventListener() {},
+    postMessage(data, targetOrigin) {
+      postedMessages.push({ data, targetOrigin });
+    }
+  };
+  window.top = window;
+  window.parent = window;
+  const context = vm.createContext({
+    chrome: api,
+    window,
+    location: { origin: "https://cdn.platform.openai.com" },
+    createUI: () => ({}),
+    console
+  });
+
+  vm.runInContext(source, context);
+  vm.runInContext(bridgeSource, context);
+
+  assert.equal(postedMessages[0].data.type, "CG_INIT");
+  assert.equal(postedMessages[0].targetOrigin, "*");
+});
+
+test("bridge uses the inherited origin for an about:blank recipient", () => {
+  const postedMessages = [];
+  const window = {
+    origin: "https://example.test",
+    frames: [],
+    addEventListener() {},
+    postMessage(data, targetOrigin) {
+      postedMessages.push({ data, targetOrigin });
+    }
+  };
+  window.top = window;
+  window.parent = window;
+  const context = vm.createContext({
+    chrome: {
+      runtime: { id: "extension-id" },
+      storage: {
+        local: { get: () => Promise.resolve({}) },
+        onChanged: { addListener() {} }
+      },
+      i18n: { getUILanguage: () => "en" }
+    },
+    window,
+    location: { origin: "null" },
+    createUI: () => ({}),
+    console
+  });
+
+  vm.runInContext(source, context);
+  vm.runInContext(bridgeSource, context);
+
+  assert.equal(postedMessages[0].data.type, "CG_INIT");
+  assert.equal(postedMessages[0].targetOrigin, "https://example.test");
+});

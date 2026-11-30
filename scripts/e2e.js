@@ -13,6 +13,8 @@ const html = `<!doctype html>
 <button id="fullscreen-copy">Fullscreen write</button>
 <input id="paste-input"><textarea id="paste-textarea"></textarea>
 <div id="paste-editable" contenteditable="true"></div>
+<div id="copy-notion" contenteditable="true"></div>
+<div id="paste-docs" tabindex="0"></div>
 <div id="paste-shadow"></div>
 <script>
   document.querySelector("#copy-legitimate").addEventListener("click", async () =>
@@ -321,6 +323,51 @@ try {
   );
   await setProtectionMode("warn");
 
+  await record("Handshake em frame com origem opaca", async () => {
+    const page = await newBasePage();
+    try {
+      const frameAttached = page.waitForEvent("frameattached");
+      await page.evaluate((url) => {
+        const frame = document.createElement("iframe");
+        frame.id = "opaque-frame";
+        frame.sandbox = "allow-scripts";
+        frame.src = url;
+        document.body.append(frame);
+      }, `http://localhost:${server.address().port}/`);
+      const frame = await frameAttached;
+      await frame.waitForLoadState("domcontentloaded");
+      await frame.waitForFunction(() => window.__clip_guard_hook_state__?.listenersInstalled);
+      const origins = await frame.evaluate(() => ({
+        origin: window.origin,
+        locationOrigin: location.origin
+      }));
+      if (origins.origin !== "null" || origins.locationOrigin === "null") {
+        throw new Error(`O frame não reproduziu origem opaca: ${JSON.stringify(origins)}`);
+      }
+      await frame.waitForFunction(
+        () => window.__clip_guard_hook_state__?.protectionMode === "warn",
+        undefined,
+        { timeout: 3000 }
+      );
+      await frame.evaluate((text) => {
+        const field = document.createElement("textarea");
+        field.value = text;
+        document.body.append(field);
+        field.focus();
+        field.select();
+        const transfer = new DataTransfer();
+        const event = new ClipboardEvent("copy", {
+          clipboardData: transfer,
+          bubbles: true,
+          cancelable: true
+        });
+        field.dispatchEvent(event);
+      }, suspicious);
+      await waitForText(page, "Clipboard alert");
+    } finally {
+      await page.close();
+    }
+  });
   await record("Escrita em iframe cross-origin", async () => {
     const page = await newBasePage();
     try {
@@ -460,6 +507,62 @@ try {
       await page.close();
     }
   });
+  await record("Ctrl+C em seleção de editor Notion", async () => {
+    const page = await newBasePage();
+    try {
+      await setProtectionMode("block");
+      await page.evaluate((text) => {
+        const editor = document.querySelector("#copy-notion");
+        editor.textContent = text;
+        editor.focus();
+        const range = document.createRange();
+        range.selectNodeContents(editor);
+        const selection = getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }, suspicious);
+      await page.evaluate(async () => navigator.clipboard.writeText("clipboard sentinel"));
+      await page.keyboard.press("Control+C");
+      await waitForText(page, "Clip Guard blocked the clipboard write");
+      await clickShadowButton(page, "Keep blocked");
+      const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+      if (clipboard !== "clipboard sentinel") throw new Error(`Ctrl+C alterou o clipboard: ${clipboard}`);
+    } finally {
+      await setProtectionMode("warn");
+      await page.close();
+    }
+  });
+  await record("Ctrl+V em editor Notion permite reinserção", async () => {
+    const page = await newBasePage();
+    try {
+      await setProtectionMode("warn");
+      await page.evaluate((text) => navigator.clipboard.writeText(text), pasteText);
+      const clipboardText = await page.evaluate(() => navigator.clipboard.readText());
+      await setProtectionMode("block");
+      await page.evaluate(() => {
+        const editor = document.querySelector("#paste-editable");
+        editor.textContent = "prefixTARGETsuffix";
+        const range = document.createRange();
+        range.setStart(editor.firstChild, 6);
+        range.setEnd(editor.firstChild, 12);
+        const selection = getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        editor.focus();
+      });
+      await page.keyboard.press("Control+V");
+      await waitForText(page, "Paste blocked by Clip Guard");
+      await clickShadowButton(page, "Paste anyway");
+      await page.waitForTimeout(200);
+      const actual = await page.locator("#paste-editable").textContent();
+      if (actual !== `prefix${clipboardText}suffix`) {
+        throw new Error(`Ctrl+V reinscreveu texto diferente: ${JSON.stringify(actual)}`);
+      }
+    } finally {
+      await setProtectionMode("warn");
+      await page.close();
+    }
+  });
   await record("Escrita durante Fullscreen", async () => {
     const page = await newBasePage();
     try {
@@ -475,6 +578,35 @@ try {
   for (const target of ["input", "textarea", "contenteditable", "campo em Shadow DOM"]) {
     await pasteTarget(target === "campo em Shadow DOM" ? "shadow" : target, target);
   }
+  await record("Colar mesmo assim restaura foco de editor fora do DOM editável", async () => {
+    const page = await newBasePage();
+    try {
+      await page.evaluate(() => {
+        const editor = document.querySelector("#paste-docs");
+        editor.focus();
+        window.__docsPaste = { editor };
+        const original = Document.prototype.execCommand;
+        Document.prototype.execCommand = function execCommand(command, ...args) {
+          if (command === "insertText") {
+            window.__docsPaste.result = {
+              focused: document.activeElement === editor,
+              text: args[1]
+            };
+            return true;
+          }
+          return Reflect.apply(original, this, [command, ...args]);
+        };
+      });
+      await triggerPaste(page, pasteText);
+      await waitForText(page, "Paste blocked by Clip Guard");
+      await clickShadowButton(page, "Paste anyway");
+      const result = await page.evaluate(() => window.__docsPaste.result);
+      if (!result?.focused) throw new Error("O foco não foi restaurado ao editor antes da reinserção");
+      if (result.text !== pasteText) throw new Error(`Texto reinscrito diferente: ${JSON.stringify(result.text)}`);
+    } finally {
+      await page.close();
+    }
+  });
   await setProtectionMode("warn");
 
   await record("Medição local desativada por padrão", async () => {

@@ -1,9 +1,10 @@
 # Resultados dos cenários E2E
 
-Executado em 2026-11-25T21:28:59.921Z com Playwright e Microsoft Edge. Resultado: 22/22 passaram.
+Executado em 2026-11-30T22:11:18.958Z com Playwright e Microsoft Edge. Resultado: 26/26 passaram.
 
 | Cenário | Resultado | Observação |
 | --- | --- | --- |
+| Handshake em frame com origem opaca | PASSOU |  |
 | Escrita em iframe cross-origin | PASSOU |  |
 | Escrita em srcdoc | PASSOU |  |
 | Escrita em about:blank | PASSOU |  |
@@ -13,6 +14,8 @@ Executado em 2026-11-25T21:28:59.921Z com Playwright e Microsoft Edge. Resultado
 | Evento copy com DataTransfer.setData | PASSOU |  |
 | execCommand('copy') com textarea oculto | PASSOU |  |
 | navigator.clipboard.write com ClipboardItem | PASSOU |  |
+| Ctrl+C em seleção de editor Notion | PASSOU |  |
+| Ctrl+V em editor Notion permite reinserção | PASSOU |  |
 | Escrita durante Fullscreen | PASSOU |  |
 | Colagem em input: Colar mesmo assim reinsere o texto exato | PASSOU |  |
 | Colagem em input: Cancelar mantém o campo intacto | PASSOU |  |
@@ -22,6 +25,7 @@ Executado em 2026-11-25T21:28:59.921Z com Playwright e Microsoft Edge. Resultado
 | Colagem em contenteditable: Cancelar mantém o campo intacto | PASSOU |  |
 | Colagem em shadow: Colar mesmo assim reinsere o texto exato | PASSOU |  |
 | Colagem em shadow: Cancelar mantém o campo intacto | PASSOU |  |
+| Colar mesmo assim restaura foco de editor fora do DOM editável | PASSOU |  |
 | Medição local desativada por padrão | PASSOU |  |
 | Confirmação benigna sem persistir texto/evento | PASSOU |  |
 | Medição por origem e exportação JSON sem texto | PASSOU |  |

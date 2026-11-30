@@ -109,7 +109,8 @@ import { classify } from "./classifier.js";
       value: state,
       configurable: false
     });
-    const targetOrigin = win.location.origin === "null" ? "*" : win.location.origin;
+    const targetOrigin = win.origin === "null" ? "*" : win.origin;
+    const sourceOrigin = win.origin;
 
     function post(type, data = {}) {
       const message = {
@@ -123,7 +124,6 @@ import { classify } from "./classifier.js";
         win.postMessage(message, targetOrigin);
       } catch {}
       try {
-        const origin = win.location.origin;
         if (win === win.top) return;
         win.parent.postMessage(message, "*");
       } catch {}
@@ -134,7 +134,7 @@ import { classify } from "./classifier.js";
       let isIframe = false;
       try {
         isIframe = win !== win.top;
-        crossOriginIframe = isIframe && win.location.origin !== win.top.location.origin;
+        crossOriginIframe = isIframe && win.origin !== win.top.origin;
       } catch {
         isIframe = true;
         crossOriginIframe = true;
@@ -191,7 +191,7 @@ import { classify } from "./classifier.js";
 
       post("WRITE_DIAGNOSTIC", {
         diagnostic: {
-          origin: win.location.origin,
+          origin: sourceOrigin,
           method,
           level: result.level,
           reasons,
@@ -200,7 +200,7 @@ import { classify } from "./classifier.js";
         }
       });
       const alert = {
-        origin: win.location.origin,
+        origin: sourceOrigin,
         method,
         level: result.level,
         reasons,
@@ -221,7 +221,7 @@ import { classify } from "./classifier.js";
       const risk = context.fullscreen || context.crossOriginIframe;
       state.lastWrite = {
         hash: sha256(text, win),
-        origin: win.location.origin,
+        origin: sourceOrigin,
         level: result.level,
         reasons,
         time: now,
@@ -392,7 +392,7 @@ import { classify } from "./classifier.js";
       scanFrames(win.document);
     }
 
-    function reinsertText(text, target, selection) {
+    function reinsertText(text, target, selection, focusTarget) {
       const dispatch = (element) => {
         element.dispatchEvent(new win.InputEvent("input", {
           bubbles: true,
@@ -476,6 +476,12 @@ import { classify } from "./classifier.js";
           return;
         }
       }
+      const restoreTarget = focusTarget?.isConnected &&
+        focusTarget !== win.document.body &&
+        focusTarget !== win.document.documentElement
+        ? focusTarget
+        : target;
+      restoreTarget?.focus?.();
       win.document.execCommand("insertText", false, text);
     }
 
@@ -530,7 +536,7 @@ import { classify } from "./classifier.js";
       }
 
       const alert = {
-        origin: win.location.origin,
+        origin: sourceOrigin,
         method,
         level: suspicious.result.level,
         reasons: [...suspicious.result.reasons],
@@ -563,6 +569,7 @@ import { classify } from "./classifier.js";
         id,
         text: suspicious.text,
         target,
+        focusTarget: win.document.activeElement,
         selection
       };
       alert.blocked = true;
@@ -626,7 +633,7 @@ import { classify } from "./classifier.js";
         const pending = state.pendingPaste;
         state.pendingPaste = null;
         if (message.action === "paste") {
-          reinsertText(pending.text, pending.target, pending.selection);
+          reinsertText(pending.text, pending.target, pending.selection, pending.focusTarget);
         }
       } catch {}
     }
